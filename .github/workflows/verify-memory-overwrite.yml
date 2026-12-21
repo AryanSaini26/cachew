@@ -1,0 +1,86 @@
+name: verify-memory-overwrite
+on:
+  push:
+    branches: [verify-memory-overwrite]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+          cache: false
+      - uses: cashapp/activate-hermit@8b06fc4d5d6244e2dda86b9fedcfd10510f03483
+      - name: regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --check HEAD~2 HEAD~1
+          gofmt -d internal/cache/memory.go internal/cache/memory_test.go
+          git restore --source=HEAD~2 internal/cache/memory.go
+          if go test -v -count=1 -run '^TestMemoryOverwriteUnderPressure$' ./internal/cache 2>&1 | tee /tmp/before; then exit 1; fi
+          grep -F -- '--- FAIL: TestMemoryOverwriteUnderPressure' /tmp/before
+          git restore internal/cache/memory.go
+          go test -race -count=100 -run '^TestMemoryOverwriteUnderPressure$' ./internal/cache
+          SOAK_TEST=1 go test -race -run "^TestMemoryCacheSoak$" ./internal/cache
+  project:
+    runs-on: ubuntu-latest
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+          cache: false
+      - uses: cashapp/activate-hermit@8b06fc4d5d6244e2dda86b9fedcfd10510f03483
+      - name: project
+        shell: bash
+        run: |
+          just test
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+          cache: false
+      - uses: cashapp/activate-hermit@8b06fc4d5d6244e2dda86b9fedcfd10510f03483
+      - name: lint
+        shell: bash
+        run: |
+          set -euo pipefail
+          just lint
+          just fmt
+          git diff --exit-code
+  all:
+    runs-on: ubuntu-latest
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+          cache: false
+      - uses: cashapp/activate-hermit@8b06fc4d5d6244e2dda86b9fedcfd10510f03483
+      - name: all
+        shell: bash
+        run: |
+          go test ./...
