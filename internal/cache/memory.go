@@ -331,6 +331,8 @@ func (w *memoryWriter) Close() error {
 	if limitBytes > 0 {
 		neededSpace := w.cache.currentSize.Load() - oldSize + newSize - limitBytes
 		if neededSpace > 0 {
+			// The replaced entry is already discounted in neededSpace.
+			delete(nsEntries, w.key)
 			w.cache.evictOldest(neededSpace)
 		}
 	}
